@@ -9,11 +9,13 @@ use candle_core::{Device, Tensor};
 use candle_nn::VarBuilder;
 use candle_transformers::models::bert::{BertModel, Config, DTYPE};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokenizers::{Tokenizer, TruncationParams};
 
 pub struct Embedder {
     model: BertModel,
     tokenizer: Tokenizer,
+    truncated: AtomicUsize,
     device: Device,
 }
 
@@ -60,6 +62,7 @@ impl Embedder {
         Ok(Self {
             model,
             tokenizer,
+            truncated: AtomicUsize::new(0),
             device,
         })
     }
@@ -72,6 +75,10 @@ impl Embedder {
             .tokenizer
             .encode(text, true)
             .map_err(anyhow::Error::msg)?;
+
+        if !encoding.get_overflowing().is_empty() {
+            self.truncated.fetch_add(1, Ordering::Relaxed);
+        }
 
         let token_ids = encoding.get_ids();
         let token_ids = Tensor::new(token_ids, &self.device)?.unsqueeze(0)?;
@@ -87,5 +94,9 @@ impl Embedder {
 
         let vec: Vec<f32> = normalized.squeeze(0)?.to_vec1()?;
         Ok(vec)
+    }
+
+    pub fn truncated_count(&self) -> usize {
+        self.truncated.load(Ordering::Relaxed)
     }
 }

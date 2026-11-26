@@ -184,6 +184,10 @@ async fn main() -> anyhow::Result<()> {
         "\nDone. {inserted} inserted, {updated} updated, {skipped} skipped, {failed} failed, out of {} file(s).",
         files.len()
     );
+    println!(
+        "{} chunk(s) truncated to 512 tokens.",
+        embedder.truncated_count()
+    );
     Ok(())
 }
 #[cfg(test)]
