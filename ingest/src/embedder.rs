@@ -9,7 +9,7 @@ use candle_core::{Device, Tensor};
 use candle_nn::VarBuilder;
 use candle_transformers::models::bert::{BertModel, Config, DTYPE};
 use std::path::Path;
-use tokenizers::Tokenizer;
+use tokenizers::{Tokenizer, TruncationParams};
 
 pub struct Embedder {
     model: BertModel,
@@ -43,7 +43,13 @@ impl Embedder {
             .with_context(|| format!("reading {}", config_path.display()))?;
         let config: Config = serde_json::from_str(&config_str)?;
 
-        let tokenizer = Tokenizer::from_file(&tokenizer_path).map_err(anyhow::Error::msg)?;
+        let mut tokenizer = Tokenizer::from_file(&tokenizer_path).map_err(anyhow::Error::msg)?;
+        tokenizer
+            .with_truncation(Some(TruncationParams {
+                max_length: 512,
+                ..Default::default()
+            }))
+            .map_err(anyhow::Error::msg)?;
 
         // SAFETY: from_mmaped_safetensors memory-maps the weights file rather
         // than loading it fully into RAM. Standard, documented candle usage.
