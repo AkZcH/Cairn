@@ -36,7 +36,7 @@ async def hybrid_search(user_id: UUID, query: str, limit: int = 10) -> list[dict
             LIMIT 50
         )
         SELECT c.id AS chunk_id, c.document_id, c.chunk_index, c.content,
-               d.title, d.source,
+               d.title, d.source, d.source_path,
                COALESCE(1.0 / (60 + fts.rank), 0)
              + COALESCE(1.0 / (60 + vec.rank), 0) AS score
         FROM chunks c
