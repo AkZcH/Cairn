@@ -28,14 +28,53 @@ DATASET_PATH = Path(__file__).parent / "dataset.json"
 RESULTS_DIR = Path(__file__).parent / "results"
 
 
-def recall_at_k(results: list[dict], relevant_titles: list[str]) -> float:
-    retrieved = {r["title"] for r in results}
-    return 1.0 if retrieved & set(relevant_titles) else 0.0
+def _norm_path(p: str) -> str:
+    p = (p or "").removeprefix("\\\\?\\").replace("\\", "/")
+    return p.casefold()
 
 
-def reciprocal_rank(results: list[dict], relevant_titles: list[str]) -> float:
+def _norm_heading(h: str) -> str:
+    return h.lstrip("#").strip()
+
+
+def _first_line(content: str) -> str:
+    return _norm_heading((content or "").split("\n", 1)[0])
+
+
+def _label_hits(r: dict, item: dict) -> set[int]:
+    """Indices of the item's labels that this result satisfies."""
+    if "relevant" in item:
+        hits = set()
+        path = _norm_path(r.get("source_path", ""))
+        heading = _first_line(r.get("content", ""))
+        for i, lab in enumerate(item["relevant"]):
+            want = _norm_path(lab["path"])
+            if (path == want or path.endswith("/" + want)) and heading == _norm_heading(lab["heading"]):
+                hits.add(i)
+        return hits
+    return {i for i, t in enumerate(item["relevant_titles"]) if r["title"] == t}
+
+
+def _n_labels(item: dict) -> int:
+    return len(item["relevant"]) if "relevant" in item else len(item["relevant_titles"])
+
+
+def recall_at_k(results: list[dict], item: dict) -> float:
+    return 1.0 if any(_label_hits(r, item) for r in results) else 0.0
+
+
+def recall_at_1(results: list[dict], item: dict) -> float:
+    return 1.0 if results and _label_hits(results[0], item) else 0.0
+
+
+def all_found(results: list[dict], item: dict) -> float:
+    covered = set().union(*(_label_hits(r, item) for r in results)) if results else set()
+    return 1.0 if len(covered) == _n_labels(item) else 0.0
+
+
+def reciprocal_rank(results: list[dict], item: dict) -> float:
     for i, r in enumerate(results):
-        if r["title"] in relevant_titles:
+        if _label_hits(r, item):
             return 1.0 / (i + 1)
     return 0.0
 
@@ -46,16 +85,19 @@ async def run_mode(name, search_fn, user_id, dataset, k):
         results = await search_fn(user_id, item["question"], k)
         per_question.append({
             "question": item["question"],
-            "relevant_titles": item["relevant_titles"],
+            "stratum": item.get("stratum"),
+            "query_type": item.get("query_type"),
             "retrieved_titles": [r["title"] for r in results],
-            "recall": recall_at_k(results, item["relevant_titles"]),
-            "reciprocal_rank": reciprocal_rank(results, item["relevant_titles"]),
+            "retrieved_headings": [_first_line(r.get("content", "")) for r in results],
+            "recall": recall_at_k(results, item),
+            "recall_at_1": recall_at_1(results, item),
+            "all_found": all_found(results, item),
+            "reciprocal_rank": reciprocal_rank(results, item),
         })
 
     mean_recall = sum(q["recall"] for q in per_question) / len(per_question)
     mean_mrr = sum(q["reciprocal_rank"] for q in per_question) / len(per_question)
     return {"mode": name, "recall_at_k": mean_recall, "mrr": mean_mrr, "questions": per_question}
-
 
 async def main():
     parser = argparse.ArgumentParser()
