@@ -15,7 +15,7 @@ async def search_fulltext_only(user_id: UUID, query: str, limit: int = 5) -> lis
     pool = await get_pool()
     rows = await pool.fetch(
         """
-        SELECT c.id AS chunk_id, c.document_id, d.title,
+        SELECT c.id AS chunk_id, c.document_id, c.chunk_index, c.content, d.title, d.source_path,
                ts_rank(c.content_tsv, plainto_tsquery('english', $2)) AS score
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
@@ -33,7 +33,7 @@ async def search_vector_only(user_id: UUID, query: str, limit: int = 5) -> list[
     embedding_literal = to_pgvector_literal(embed_query(query))
     rows = await pool.fetch(
         """
-        SELECT c.id AS chunk_id, c.document_id, d.title,
+        SELECT c.id AS chunk_id, c.document_id, c.chunk_index, c.content, d.title, d.source_path,
                1 - (c.embedding <=> $2::vector) AS score
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
@@ -53,7 +53,7 @@ async def search_fulltext_websearch(user_id: UUID, query: str, limit: int = 5) -
     pool = await get_pool()
     rows = await pool.fetch(
         """
-        SELECT c.id AS chunk_id, c.document_id, d.title,
+        SELECT c.id AS chunk_id, c.document_id, c.chunk_index, c.content, d.title, d.source_path,
                ts_rank(c.content_tsv, websearch_to_tsquery('english', $2)) AS score
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
