@@ -32,6 +32,29 @@ def words(s):
 def squash(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
+def locate(item, docs, norm_path_fn, squash_fn):
+    """For a flagged question: where does the evidence text actually live?
+    Returns one of: 'same_note_other_heading', 'other_note', 'nowhere'."""
+    ev = squash_fn(item.get("evidence", ""))[:40]
+    if not ev:
+        return "no_evidence"
+    want = {norm_path_fn(l["path"]) for l in item["relevant"]}
+    in_note = False
+    elsewhere = False
+    for key, chunks in docs.items():
+        found = any(ev in squash_fn(c) for c in chunks)
+        if not found:
+            continue
+        if any(key == w or key.endswith("/" + w) for w in want):
+            in_note = True
+        else:
+            elsewhere = True
+    if in_note:
+        return "same_note_other_heading"
+    if elsewhere:
+        return "other_note"
+    return "nowhere"
+
 
 async def main():
     ap = argparse.ArgumentParser()
@@ -108,7 +131,10 @@ async def main():
     print("problem counts:", dict(codes) or "none")
     print("questions with problems (index: codes):")
     for i in sorted(problems):
-        print(f"  {i}: {sorted(set(problems[i]))}")
+        extra = ""
+        if "evidence_not_in_section" in problems[i]:
+            extra = " -> " + locate(data[i], docs, norm_path, squash)
+        print(f"  {i}: {sorted(set(problems[i]))}{extra}")
 
 
 asyncio.run(main())
