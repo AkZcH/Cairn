@@ -78,6 +78,13 @@ def reciprocal_rank(results: list[dict], item: dict) -> float:
             return 1.0 / (i + 1)
     return 0.0
 
+def note_recall(results, item):
+    wants = [_norm_path(lab["path"]) for lab in item.get("relevant", [])]
+    for r in results:
+        p = _norm_path(r.get("source_path", ""))
+        if any(p == w or p.endswith("/" + w) for w in wants):
+            return 1.0
+    return 0.0
 
 async def run_mode(name, search_fn, user_id, dataset, k):
     per_question = []
@@ -93,6 +100,7 @@ async def run_mode(name, search_fn, user_id, dataset, k):
             "recall_at_1": recall_at_1(results, item),
             "all_found": all_found(results, item),
             "reciprocal_rank": reciprocal_rank(results, item),
+            "note_recall": note_recall(results, item),
         })
 
     mean_recall = sum(q["recall"] for q in per_question) / len(per_question)
@@ -112,6 +120,7 @@ def breakdown(questions, key):
             "recall_at_k": sum(float(q["recall"]) for q in qs) / n,
             "mrr": sum(q["reciprocal_rank"] for q in qs) / n,
             "all_found": sum(float(q["all_found"]) for q in qs) / n,
+            "note_recall": sum(float(q["note_recall"]) for q in qs) / n,
         }
     return out
 
@@ -120,7 +129,7 @@ def print_breakdown(title, rows):
     print(f"  by {title}")
     for g, m in rows.items():
         print(f"    {g:<11} n={m['n']:<3} R@1 {m['recall_at_1']:.2f}  R@k {m['recall_at_k']:.2f}  "
-              f"MRR {m['mrr']:.2f}  all_found {m['all_found']:.2f}")
+            f"MRR {m['mrr']:.2f}  all_found {m['all_found']:.2f}  note {m['note_recall']:.2f}")
 
 async def main():
     parser = argparse.ArgumentParser()
