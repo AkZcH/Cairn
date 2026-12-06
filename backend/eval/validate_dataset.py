@@ -107,6 +107,7 @@ async def main():
             seen_targets[(hits[0], h)] += 1
         if sizes and item.get("stratum") != stratum_of(max(sizes)):
             flag(i, "stratum_mismatch")
+            print(f"stratum {i}: labeled {item.get('stratum')}, true {stratum_of(max(sizes))}, chunks {max(sizes)}")
         q = item["question"]
         if item.get("query_type") == "keyword":
             n = len(q.split())
