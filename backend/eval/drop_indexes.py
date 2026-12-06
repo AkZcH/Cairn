@@ -6,10 +6,13 @@ from collections import Counter
 from pathlib import Path
 
 d = Path(__file__).parent
-src, bak = d / "dataset_vault.json", d / "dataset_vault.orig.json"
+if len(sys.argv) < 3:
+    raise SystemExit("usage: drop_indexes.py FILE IDX [IDX...]")
+src = d / sys.argv[1]
+bak = src.with_suffix(".orig.json")
 if bak.exists():
     raise SystemExit("backup exists, already ran. Restore it first to rerun.")
-drop = {int(x) for x in sys.argv[1:]}
+drop = {int(x) for x in sys.argv[2:]}
 data = json.loads(src.read_text(encoding="utf-8"))
 bak.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
 kept = [q for i, q in enumerate(data) if i not in drop]
