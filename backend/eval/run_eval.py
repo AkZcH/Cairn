@@ -99,6 +99,29 @@ async def run_mode(name, search_fn, user_id, dataset, k):
     mean_mrr = sum(q["reciprocal_rank"] for q in per_question) / len(per_question)
     return {"mode": name, "recall_at_k": mean_recall, "mrr": mean_mrr, "questions": per_question}
 
+def breakdown(questions, key):
+    groups = {}
+    for q in questions:
+        groups.setdefault(q.get(key) or "unlabeled", []).append(q)
+    out = {}
+    for g, qs in sorted(groups.items()):
+        n = len(qs)
+        out[g] = {
+            "n": n,
+            "recall_at_1": sum(float(q["recall_at_1"]) for q in qs) / n,
+            "recall_at_k": sum(float(q["recall"]) for q in qs) / n,
+            "mrr": sum(q["reciprocal_rank"] for q in qs) / n,
+            "all_found": sum(float(q["all_found"]) for q in qs) / n,
+        }
+    return out
+
+
+def print_breakdown(title, rows):
+    print(f"  by {title}")
+    for g, m in rows.items():
+        print(f"    {g:<11} n={m['n']:<3} R@1 {m['recall_at_1']:.2f}  R@k {m['recall_at_k']:.2f}  "
+              f"MRR {m['mrr']:.2f}  all_found {m['all_found']:.2f}")
+
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--email", required=True)
@@ -114,7 +137,7 @@ async def main():
         raise SystemExit(f"No user found with email {args.email}")
     user_id = row["id"]
 
-    dataset = json.loads((Path(__file__).parent / args.dataset).read_text())
+    dataset = json.loads((Path(__file__).parent / args.dataset).read_text(encoding="utf-8"))
 
     async def hybrid_wrapper(user_id, question, k):
         return await hybrid_search(user_id, question, k)
@@ -145,18 +168,24 @@ async def main():
         recall_str = f"{mean_recall:.2f} ± {std_recall:.2f}" if args.runs > 1 else f"{mean_recall:.2f}"
         mrr_str = f"{mean_mrr:.2f} ± {std_mrr:.2f}" if args.runs > 1 else f"{mean_mrr:.2f}"
         print(f"{name:<24} {recall_str:<16} {mrr_str:<16}")
-
+        by_stratum = breakdown(last_result["questions"], "stratum")
+        by_type = breakdown(last_result["questions"], "query_type")
+        if set(by_stratum) != {"unlabeled"}:
+            print_breakdown("stratum", by_stratum)
+            print_breakdown("query_type", by_type)
         all_results.append({
             "mode": name, "runs": args.runs,
             "recall_mean": mean_recall, "recall_std": std_recall,
             "mrr_mean": mean_mrr, "mrr_std": std_mrr,
             "last_run_detail": last_result,
+            "by_stratum": by_stratum,
+            "by_query_type": by_type,
         })
 
     RESULTS_DIR.mkdir(exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     out_path = RESULTS_DIR / f"eval-{timestamp}.json"
-    out_path.write_text(json.dumps(all_results, indent=2))
+    out_path.write_text(json.dumps(all_results, indent=2), encoding="utf-8")
     if args.min_recall is not None:
         hybrid = next(r for r in all_results if r["mode"] == "hybrid")
         if hybrid["recall_mean"] < args.min_recall:
