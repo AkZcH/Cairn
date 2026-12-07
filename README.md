@@ -51,27 +51,23 @@ Every answer is grounded in retrieved passages with inline citations. If the not
 
 ## Retrieval Quality
 
-Rather than claim hybrid retrieval works, it's measured. A [reproducible evaluation harness](backend/eval/) compares four retrieval strategies against a labeled question set, mean ± standard deviation over 5 runs:
+Retrieval is measured, not assumed. A [labeled evaluation harness](backend/eval/) scores four strategies (full-text AND, full-text websearch, vector-only, hybrid) on recall@k and MRR, broken down by note size and query type.
 
-| Mode                  | Recall@5        | MRR             |
-| --------------------- | --------------- | --------------- |
-| Full-text (AND)       | 0.00 ± 0.00     | 0.00 ± 0.00     |
-| Full-text (websearch) | 0.00 ± 0.00     | 0.00 ± 0.00     |
-| Vector-only           | 1.00 ± 0.00     | 0.90 ± 0.00     |
-| **Hybrid**            | **1.00 ± 0.00** | **0.90 ± 0.00** |
+Headline result, on a private 43-question set over a 108-note personal vault (3,071 chunks, CPU only, so not reproducible by others):
 
-Both full-text modes score zero because PostgreSQL's `plainto_tsquery` and `websearch_to_tsquery` AND every query term together by default, and natural-language questions rarely share every word with the passage that answers them.
+| Mode        | Recall@5 | MRR@5 | Recall@20 | MRR@20 |
+| ----------- | -------- | ----- | --------- | ------ |
+| Full-text   | 0.19     | 0.19  | 0.21      | 0.19   |
+| Vector-only | 0.33     | 0.26  | 0.44      | 0.27   |
+| **Hybrid**  | **0.40** | 0.33  | **0.53**  | 0.35   |
 
-Vector search closes that gap by matching on meaning, not tokens. Hybrid retrieval degrades gracefully to whichever signal actually has useful data.
+Labels are strict: a result counts only if both the note and the exact section heading match. Hybrid finds the right note about 93% of the time at k=20 but the exact section 53% of the time, so the main weakness is ranking inside a note. A cross-encoder reranker improved this modestly but cost seconds per query on CPU. Details, limits and the reranking experiment are in [`docs/evidence/retrieval-eval-private-vault.md`](docs/evidence/retrieval-eval-private-vault.md).
 
-This number is real, not aspirational: building the harness surfaced and fixed two genuine bugs, a Markdown parser silently collapsing bullet lists into diluted, unfocused chunks, and a missing `ORDER BY` tiebreaker causing non-deterministic results near the retrieval limit.
+Full-text scores low because PostgreSQL's `plainto_tsquery` and `websearch_to_tsquery` AND every query term together, and natural-language questions rarely share every word with the passage that answers them. Hybrid beat both single signals on keyword questions.
 
-These numbers come from the full `dataset.json`, labeled against the author's personal notes, so they can't be reproduced from a clean checkout. The reproducible check is the CI dataset, containing only the README and PRD, evaluated over 3 runs:
+Building the harness surfaced and fixed two genuine bugs: a Markdown parser silently collapsing bullet lists into diluted chunks, and a missing `ORDER BY` tiebreaker causing non-deterministic results near the retrieval limit.
 
-**Hybrid Recall@5: 1.00**  
-**Hybrid MRR: 1.00**
-
-That corpus is small and its ground truth is document-level, so treat it as a regression gate, not a quality claim.
+The only reproducible check is the CI dataset (README and PRD only), where hybrid scores recall@5 1.00. Its ground truth is document-level, so treat it as a regression gate, not a quality claim.
 
 Full methodology, dataset, and findings are documented in [`backend/eval/README.md`](backend/eval/README.md).
 
