@@ -6,7 +6,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.auth import get_current_user
 from app.conversations import (
@@ -22,12 +22,10 @@ from app.retrieval import hybrid_search
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-
 class ChatRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=2000)
     conversation_id: Optional[UUID] = None
-    limit: int = 5
-
+    limit: int = Field(default=5, ge=1, le=20)
 
 class Citation(BaseModel):
     chunk_id: UUID
