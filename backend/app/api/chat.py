@@ -3,12 +3,13 @@ import logging
 import re
 from typing import Optional
 from uuid import UUID
+from app.ratelimit import limit_chat
+
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.auth import get_current_user
 from app.conversations import (
     create_conversation,
     get_recent_messages,
@@ -98,7 +99,7 @@ async def call_groq_with_retry(messages: list[dict], max_attempts: int = 3) -> s
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest, user_id: UUID = Depends(get_current_user)):
+async def chat(request: ChatRequest, user_id: UUID = Depends(limit_chat)):
     pool = await get_pool()
 
     if request.conversation_id is None:
