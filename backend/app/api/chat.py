@@ -22,10 +22,12 @@ from app.retrieval import hybrid_search
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     conversation_id: Optional[UUID] = None
     limit: int = Field(default=5, ge=1, le=20)
+
 
 class Citation(BaseModel):
     chunk_id: UUID
